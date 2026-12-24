@@ -1,109 +1,408 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <title>VaultLayer — Dual-Layer Cloud Access Control</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VL©VAULTLAYER — Dual-Layer Cloud Access Control</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #e2e8f0; }
-    h1, h2 { color: #f8fafc; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; }
-    input, select, textarea, button { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }
-    button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
-    button.danger { background: #dc2626; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-    th, td { border: 1px solid #334155; padding: 7px 9px; text-align: left; }
-    th { background: #0f172a; }
-    .flash { padding: 10px; border-radius: 6px; margin-bottom: 12px; }
-    .ok { background: #14532d; }
-    .err { background: #7f1d1d; }
-    .badge { padding: 2px 6px; border-radius: 4px; font-size: 12px; }
-    .ALLOWED, .active { background: #166534; }
-    .DENIED, .revoked { background: #991b1b; }
-    code { color: #93c5fd; }
+    :root {
+      --bg: #0b0b0c;
+      --surface: #121214;
+      --line: #242428;
+      --text: #f3f3f1;
+      --muted: #8a8a93;
+      --accent: #e5e5e0;
+      --ok: #3ddc97;
+      --err: #ff5c5c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Ultra-minimal AM-style header */
+    header {
+      border-bottom: 1px solid var(--line);
+      padding: 20px 0;
+      position: sticky;
+      top: 0;
+      background: rgba(11, 11, 12, 0.92);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .brand { font-weight: 700; color: var(--text); text-decoration: none; }
+    .nav-links { display: flex; gap: 24px; }
+    .nav-links a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* Editorial Hero */
+    .hero {
+      padding: 72px 0 56px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero-kicker {
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .hero h1 {
+      font-size: clamp(44px, 8vw, 96px);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      line-height: 0.95;
+      text-transform: lowercase;
+      margin-bottom: 28px;
+    }
+
+    .hero-statement {
+      max-width: 720px;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+
+    .hero-meta {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      padding: 6px 12px;
+      color: var(--text);
+    }
+
+    .pill.ok { border-color: rgba(61, 220, 151, 0.45); color: var(--ok); }
+    .pill.err { border-color: rgba(255, 92, 92, 0.45); color: var(--err); }
+
+    /* Index / Grid Sections */
+    .section {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 24px;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 24px;
+    }
+
+    .panel h2 {
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--text);
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 12px 0 6px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--text);
+    }
+
+    button {
+      margin-top: 14px;
+      width: 100%;
+      background: var(--text);
+      color: var(--bg);
+      border: 1px solid var(--text);
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--line);
+    }
+
+    button.secondary:hover { border-color: var(--text); }
+
+    .flash {
+      margin: 24px 0 0;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    footer {
+      padding: 28px 0 40px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <h1>VaultLayer</h1><p style="margin-top:-8px;color:#94a3b8;">Dual-Layer Access Control Framework for Cloud Data Storage & Secure Sharing</p>
-  <p>Audit Chain Status:
-    <span class="badge {{ 'ALLOWED' if chain_ok else 'DENIED' }}">
-      {{ 'INTACT' if chain_ok else 'TAMPERED' }} ({{ chain_count }} entries)
-    </span>
-  </p>
-
-  {% for cat, msg in get_flashed_messages(with_categories=true) %}
-    <div class="flash {{ cat }}">{{ msg }}</div>
-  {% endfor %}
-
-  {% if decrypted_preview %}
-    <div class="card" style="margin-bottom:16px;">
-      <strong>Decrypted Payload:</strong> <code>{{ decrypted_preview }}</code>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">VL©VAULTLAYER</a>
+      <nav class="nav-links">
+        <a href="#console">Console</a>
+        <a href="#index">Audit</a>
+        <a href="https://github.com/giri-cyber01/dual-layer-cloud-access" target="_blank" rel="noopener">GitHub</a>
+      </nav>
     </div>
-  {% endif %}
+  </header>
 
-  <div class="grid">
-    <form class="card" method="post" action="/users">
-      <h2>1. Register User</h2>
-      <input name="username" placeholder="username (e.g. charlie)" required />
-      <select name="role"><option value="viewer">viewer</option><option value="owner">owner</option></select>
-      <button type="submit">Generate RSA-2048 Keypair</button>
-    </form>
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-kicker">01 — Dual-Layer Access Control Framework</div>
+      <h1>vaultlayer</h1>
+      <p class="hero-statement">
+        Access is granted in policy and enforced in cryptography. Every file is wrapped in
+        per-file AES-256-GCM and RSA-2048 OAEP keys. Every revocation rotates the key. Every
+        event seals into a SHA-256 hash chain.
+      </p>
+      <div class="hero-meta">
+        <span class="pill">Layer 1 / SQLite Policy</span>
+        <span class="pill">Layer 2 / AES-256-GCM + RSA-2048</span>
+        {% if chain_ok is defined %}
+          <span class="pill {{ 'ok' if chain_ok else 'err' }}">
+            Audit Chain: {{ 'INTACT' if chain_ok else 'TAMPERED' }}
+          </span>
+        {% endif %}
+      </div>
+    </section>
 
-    <form class="card" method="post" action="/upload">
-      <h2>2. Upload Encrypted File</h2>
-      <input name="owner" placeholder="owner (e.g. alice)" required />
-      <input name="file_id" placeholder="file_id (e.g. doc_02)" required />
-      <input name="filename" placeholder="filename (e.g. notes.txt)" />
-      <textarea name="content" rows="2" placeholder="Confidential content..." required></textarea>
-      <button type="submit">Encrypt & Upload</button>
-    </form>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+          <div class="flash">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
 
-    <form class="card" method="post" action="/share">
-      <h2>3. Share / Delegate</h2>
-      <input name="owner" placeholder="owner" required />
-      <input name="file_id" placeholder="file_id" required />
-      <input name="target_user" placeholder="target_user" required />
-      <button type="submit">Wrap Key & Grant Access</button>
-    </form>
+    <section class="section" id="console">
+      <div class="section-head">
+        <span>Console</span>
+        <span>02 — Interactive Operations</span>
+      </div>
 
-    <form class="card" method="post" action="/revoke">
-      <h2>4. Revoke & Rotate Key</h2>
-      <input name="owner" placeholder="owner" required />
-      <input name="file_id" placeholder="file_id" required />
-      <input name="target_user" placeholder="target_user" required />
-      <button class="danger" type="submit">Revoke & Re-Encrypt</button>
-    </form>
+      <div class="grid">
+        <div class="panel">
+          <h2>01 / Register User</h2>
+          <form method="POST" action="/register">
+            <label for="username">Username</label>
+            <input id="username" name="username" placeholder="alice" required />
+            <label for="role">Role</label>
+            <select id="role" name="role">
+              <option value="owner">owner</option>
+              <option value="viewer">viewer</option>
+            </select>
+            <button type="submit">Register Identity</button>
+          </form>
+        </div>
 
-    <form class="card" method="post" action="/read">
-      <h2>5. Read / Decrypt Test</h2>
-      <input name="username" placeholder="username" required />
-      <input name="file_id" placeholder="file_id" required />
-      <button type="submit">Verify Policy & Decrypt</button>
-    </form>
-  </div>
+        <div class="panel">
+          <h2>02 / Upload Encrypted File</h2>
+          <form method="POST" action="/upload">
+            <label for="owner">Owner Username</label>
+            <input id="owner" name="owner" placeholder="alice" required />
+            <label for="file_id">File ID</label>
+            <input id="file_id" name="file_id" placeholder="doc_01" required />
+            <label for="content">Plaintext Payload</label>
+            <textarea id="content" name="content" rows="2" placeholder="Confidential data..." required></textarea>
+            <button type="submit">Encrypt & Store</button>
+          </form>
+        </div>
 
-  <div class="card" style="margin-bottom:16px;">
-    <h2>Active Policies</h2>
-    <table>
-      <tr><th>File ID</th><th>User</th><th>Key Version</th><th>Status</th></tr>
-      {% for fid, user, ver, status in policies %}
-        <tr><td>{{ fid }}</td><td>{{ user }}</td><td>v{{ ver }}</td><td><span class="badge {{ status }}">{{ status }}</span></td></tr>
-      {% endfor %}
-    </table>
-  </div>
+        <div class="panel">
+          <h2>03 / Delegate Access</h2>
+          <form method="POST" action="/share">
+            <label for="s_owner">Owner</label>
+            <input id="s_owner" name="owner" placeholder="alice" required />
+            <label for="s_target">Target User</label>
+            <input id="s_target" name="target" placeholder="bob" required />
+            <label for="s_file">File ID</label>
+            <input id="s_file" name="file_id" placeholder="doc_01" required />
+            <button type="submit">Grant & Wrap Key</button>
+          </form>
+        </div>
 
-  <div class="card">
-    <h2>Hash-Chained Audit Logs</h2>
-    <table>
-      <tr><th>UTC Time</th><th>User</th><th>File</th><th>Action</th><th>Result</th><th>Entry Hash</th></tr>
-      {% for ts, user, fid, action, result, prev_h, h in logs %}
-        <tr>
-          <td>{{ ts }}</td><td>{{ user }}</td><td>{{ fid }}</td><td>{{ action }}</td>
-          <td><span class="badge {{ result }}">{{ result }}</span></td>
-          <td><code>{{ h[:16] }}...</code></td>
-        </tr>
-      {% endfor %}
-    </table>
-  </div>
+        <div class="panel">
+          <h2>04 / Revoke & Rotate</h2>
+          <form method="POST" action="/revoke">
+            <label for="r_owner">Owner</label>
+            <input id="r_owner" name="owner" placeholder="alice" required />
+            <label for="r_target">Target User</label>
+            <input id="r_target" name="target" placeholder="bob" required />
+            <label for="r_file">File ID</label>
+            <input id="r_file" name="file_id" placeholder="doc_01" required />
+            <button type="submit" class="secondary">Revoke & Rotate Key</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>05 / Decrypt & Read</h2>
+          <form method="POST" action="/read">
+            <label for="read_user">Username</label>
+            <input id="read_user" name="user" placeholder="bob" required />
+            <label for="read_file">File ID</label>
+            <input id="read_file" name="file_id" placeholder="doc_01" required />
+            <button type="submit">Attempt Access</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="index">
+      <div class="section-head">
+        <span>Index</span>
+        <span>03 — Hash-Chained Audit Log</span>
+      </div>
+
+      {% if logs %}
+        <div class="panel" style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>File</th>
+                <th>Result</th>
+                <th>Hash</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for log in logs %}
+                <tr>
+                  <td>{{ log.id if log.id is defined else loop.index }}</td>
+                  <td>{{ log.actor if log.actor is defined else log[1] }}</td>
+                  <td>{{ log.action if log.action is defined else log[2] }}</td>
+                  <td>{{ log.file_id if log.file_id is defined else log[3] }}</td>
+                  <td>{{ log.result if log.result is defined else log[4] }}</td>
+                  <td class="mono">{{ (log.entry_hash if log.entry_hash is defined else log[-1])[:20] }}…</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="panel">
+          <p class="hero-statement">No audit entries recorded yet. Register an identity above to initialize the chain.</p>
+        </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Gummadhidala Giri / B.Tech CSE (IoT & CSBT)</span>
+    <span>VaultLayer — 2026</span>
+  </footer>
 </body>
 </html>
