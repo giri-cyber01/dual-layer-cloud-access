@@ -1,95 +1,136 @@
-import datetime
-import hashlib
+import os
 import sqlite3
-from config import DB_PATH
+from contextlib import contextmanager
+
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+except ImportError:
+    psycopg2 = None
+    RealDictCursor = None
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+SQLITE_PATH = os.environ.get("SQLITE_PATH", "vaultlayer.db")
 
 
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+def is_postgres() -> bool:
+    return bool(DATABASE_URL)
 
 
-def init_db() -> None:
+def _normalize_sql(sql: str) -> str:
+    if not is_postgres():
+        return sql
+    return sql.replace("?", "%s")
+
+
+@contextmanager
+def get_conn():
+    if is_postgres():
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2-binary is required when DATABASE_URL is set.")
+        conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+    else:
+        conn = sqlite3.connect(SQLITE_PATH)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def init_db():
     with get_conn() as conn:
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS users (
-                username TEXT PRIMARY KEY,
-                role TEXT NOT NULL,
-                public_key_path TEXT NOT NULL
-            );
+        cur = conn.cursor()
+        if is_postgres():
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    username TEXT UNIQUE NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'viewer',
+                    public_key TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS files (
+                    file_id TEXT PRIMARY KEY,
+                    owner TEXT NOT NULL,
+                    ciphertext TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    wrapped_owner_key TEXT NOT NULL,
+                    key_version INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS grants (
+                    id SERIAL PRIMARY KEY,
+                    file_id TEXT NOT NULL,
+                    grantee TEXT NOT NULL,
+                    wrapped_key TEXT NOT NULL,
+                    key_version INTEGER NOT NULL DEFAULT 1,
+                    UNIQUE(file_id, grantee)
+                );
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id SERIAL PRIMARY KEY,
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    file_id TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL,
+                    entry_hash TEXT NOT NULL
+                );
+                """
+            )
+        else:
+            cur.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT UNIQUE NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'viewer',
+                    public_key TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS files (
+                    file_id TEXT PRIMARY KEY,
+                    owner TEXT NOT NULL,
+                    ciphertext TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    wrapped_owner_key TEXT NOT NULL,
+                    key_version INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS grants (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_id TEXT NOT NULL,
+                    grantee TEXT NOT NULL,
+                    wrapped_key TEXT NOT NULL,
+                    key_version INTEGER NOT NULL DEFAULT 1,
+                    UNIQUE(file_id, grantee)
+                );
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    file_id TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL,
+                    entry_hash TEXT NOT NULL
+                );
+                """
+            )
 
-            CREATE TABLE IF NOT EXISTS files (
-                file_id TEXT PRIMARY KEY,
-                filename TEXT NOT NULL,
-                owner TEXT NOT NULL REFERENCES users(username),
-                nonce BLOB NOT NULL,
-                key_version INTEGER NOT NULL DEFAULT 1
-            );
 
-            CREATE TABLE IF NOT EXISTS access_policies (
-                file_id TEXT NOT NULL REFERENCES files(file_id),
-                username TEXT NOT NULL REFERENCES users(username),
-                wrapped_key BLOB,
-                key_version INTEGER NOT NULL DEFAULT 1,
-                status TEXT NOT NULL CHECK(status IN ('active', 'revoked')),
-                PRIMARY KEY (file_id, username)
-            );
-
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                username TEXT NOT NULL,
-                file_id TEXT NOT NULL,
-                action TEXT NOT NULL,
-                result TEXT NOT NULL CHECK(result IN ('ALLOWED', 'DENIED')),
-                prev_hash TEXT NOT NULL,
-                entry_hash TEXT NOT NULL
-            );
-        """)
-
-
-def _compute_hash(ts: str, username: str, file_id: str, action: str, result: str, prev_hash: str) -> str:
-    payload = f"{ts}|{username}|{file_id}|{action}|{result}|{prev_hash}".encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
-
-def log_event(username: str, file_id: str, action: str, result: str) -> None:
-    ts = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+def execute(sql: str, params=()):
     with get_conn() as conn:
-        last = conn.execute(
-            "SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        prev_hash = last[0] if last else "GENESIS"
-        entry_hash = _compute_hash(ts, username, file_id, action, result, prev_hash)
-        conn.execute(
-            """
-            INSERT INTO audit_logs
-                (timestamp, username, file_id, action, result, prev_hash, entry_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (ts, username, file_id, action, result, prev_hash, entry_hash),
-        )
-
-
-def fetch_audit_logs() -> list[tuple]:
-    with get_conn() as conn:
-        return conn.execute(
-            """
-            SELECT timestamp, username, file_id, action, result, prev_hash, entry_hash
-            FROM audit_logs ORDER BY id ASC
-            """
-        ).fetchall()
-
-
-def verify_audit_chain() -> tuple[bool, int]:
-    rows = fetch_audit_logs()
-    expected_prev = "GENESIS"
-    for idx, (ts, user, fid, action, result, prev_hash, entry_hash) in enumerate(rows, start=1):
-        if prev_hash != expected_prev:
-            return False, idx
-        recomputed = _compute_hash(ts, user, fid, action, result, prev_hash)
-        if recomputed != entry_hash:
-            return False, idx
-        expected_prev = entry_hash
-    return True, len(rows)
+        cur = conn.cursor()
+        cur.execute(_normalize_sql(sql), params)
+        if cur.description:
+            return [dict(row) for row in cur.fetchall()]
+        return []

@@ -2,3 +2,4 @@ cryptography
 flask
 pytest
 gunicorn
+psycopg2-binary
