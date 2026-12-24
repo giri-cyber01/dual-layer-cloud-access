@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dual-Layer Cloud Access Control</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #e2e8f0; }
+    h1, h2 { color: #f8fafc; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; }
+    input, select, textarea, button { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }
+    button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
+    button.danger { background: #dc2626; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #334155; padding: 7px 9px; text-align: left; }
+    th { background: #0f172a; }
+    .flash { padding: 10px; border-radius: 6px; margin-bottom: 12px; }
+    .ok { background: #14532d; }
+    .err { background: #7f1d1d; }
+    .badge { padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+    .ALLOWED, .active { background: #166534; }
+    .DENIED, .revoked { background: #991b1b; }
+    code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <h1>Dual-Layer Access Control Framework</h1>
+  <p>Audit Chain Status:
+    <span class="badge {{ 'ALLOWED' if chain_ok else 'DENIED' }}">
+      {{ 'INTACT' if chain_ok else 'TAMPERED' }} ({{ chain_count }} entries)
+    </span>
+  </p>
+
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+
+  {% if decrypted_preview %}
+    <div class="card" style="margin-bottom:16px;">
+      <strong>Decrypted Payload:</strong> <code>{{ decrypted_preview }}</code>
+    </div>
+  {% endif %}
+
+  <div class="grid">
+    <form class="card" method="post" action="/users">
+      <h2>1. Register User</h2>
+      <input name="username" placeholder="username (e.g. charlie)" required />
+      <select name="role"><option value="viewer">viewer</option><option value="owner">owner</option></select>
+      <button type="submit">Generate RSA-2048 Keypair</button>
+    </form>
+
+    <form class="card" method="post" action="/upload">
+      <h2>2. Upload Encrypted File</h2>
+      <input name="owner" placeholder="owner (e.g. alice)" required />
+      <input name="file_id" placeholder="file_id (e.g. doc_02)" required />
+      <input name="filename" placeholder="filename (e.g. notes.txt)" />
+      <textarea name="content" rows="2" placeholder="Confidential content..." required></textarea>
+      <button type="submit">Encrypt & Upload</button>
+    </form>
+
+    <form class="card" method="post" action="/share">
+      <h2>3. Share / Delegate</h2>
+      <input name="owner" placeholder="owner" required />
+      <input name="file_id" placeholder="file_id" required />
+      <input name="target_user" placeholder="target_user" required />
+      <button type="submit">Wrap Key & Grant Access</button>
+    </form>
+
+    <form class="card" method="post" action="/revoke">
+      <h2>4. Revoke & Rotate Key</h2>
+      <input name="owner" placeholder="owner" required />
+      <input name="file_id" placeholder="file_id" required />
+      <input name="target_user" placeholder="target_user" required />
+      <button class="danger" type="submit">Revoke & Re-Encrypt</button>
+    </form>
+
+    <form class="card" method="post" action="/read">
+      <h2>5. Read / Decrypt Test</h2>
+      <input name="username" placeholder="username" required />
+      <input name="file_id" placeholder="file_id" required />
+      <button type="submit">Verify Policy & Decrypt</button>
+    </form>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <h2>Active Policies</h2>
+    <table>
+      <tr><th>File ID</th><th>User</th><th>Key Version</th><th>Status</th></tr>
+      {% for fid, user, ver, status in policies %}
+        <tr><td>{{ fid }}</td><td>{{ user }}</td><td>v{{ ver }}</td><td><span class="badge {{ status }}">{{ status }}</span></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Hash-Chained Audit Logs</h2>
+    <table>
+      <tr><th>UTC Time</th><th>User</th><th>File</th><th>Action</th><th>Result</th><th>Entry Hash</th></tr>
+      {% for ts, user, fid, action, result, prev_h, h in logs %}
+        <tr>
+          <td>{{ ts }}</td><td>{{ user }}</td><td>{{ fid }}</td><td>{{ action }}</td>
+          <td><span class="badge {{ result }}">{{ result }}</span></td>
+          <td><code>{{ h[:16] }}...</code></td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+</body>
+</html>
